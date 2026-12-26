@@ -13,6 +13,7 @@ import com.unciv.models.ruleset.validation.Suppression
 import com.unciv.models.stats.Stat
 import com.unciv.models.stats.SubStat
 import com.unciv.models.translations.TranslationFileWriter
+import com.unciv.models.translations.equalsPlaceholderText
 import com.unciv.models.translations.getPlaceholderParameters
 import yairm210.purity.annotations.Pure
 import yairm210.purity.annotations.Readonly
@@ -673,6 +674,35 @@ enum class UniqueParameterType(
 
     UnitTriggerTarget("unitTriggerTarget", Constants.thisUnit, "`${Constants.thisUnit}` or `${Constants.targetUnit}`") {
         override val staticKnownValues = setOf(Constants.thisUnit, Constants.targetUnit)
+
+        /** Matches the radius form: `Every [mapUnitFilter] unit within [nonNegativeAmount] tiles` */
+        @Readonly
+        private fun isRadiusForm(parameterText: String) =
+            parameterText.equalsPlaceholderText("Every [] unit within [] tiles")
+
+        override fun isKnownValue(parameterText: String, ruleset: Ruleset) = when {
+            parameterText in staticKnownValues -> true
+            isRadiusForm(parameterText) -> {
+                val subParams = parameterText.getPlaceholderParameters()
+                MapUnitFilter.isKnownValue(subParams[0], ruleset)
+                    && NonNegativeNumber.isKnownValue(subParams[1], ruleset)
+            }
+            else -> false
+        }
+
+        override fun getErrorSeverity(parameterText: String, ruleset: Ruleset): UniqueType.UniqueParameterErrorSeverity? {
+            if (!isRadiusForm(parameterText)) return super.getErrorSeverity(parameterText, ruleset)
+            val subParams = parameterText.getPlaceholderParameters()
+            if (subParams.size != 2) return UniqueType.UniqueParameterErrorSeverity.RulesetInvariant
+            val filterSeverity = MapUnitFilter.getErrorSeverity(subParams[0], ruleset)
+            val radiusSeverity = NonNegativeNumber.getErrorSeverity(subParams[1], ruleset)
+            return when {
+                filterSeverity == null && radiusSeverity == null -> null
+                filterSeverity == null -> radiusSeverity
+                radiusSeverity == null -> filterSeverity
+                else -> maxOf(filterSeverity, radiusSeverity)
+            }
+        }
     },
 
     /** Mod declarative compatibility: Define Mod relations by their name. */
