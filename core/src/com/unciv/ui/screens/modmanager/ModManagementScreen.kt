@@ -482,6 +482,10 @@ class ModManagementScreen private constructor(
         if (PlatformSpecific.current.canDownloadFromUrl)
             rightSideButton.onClick {
                 rightSideButton.setStartingDownload()
+                // If updating an installed mod, download from the branch it was originally installed from
+                val installedRuleset = RulesetCache[repo.name]
+                if (installedRuleset != null && installedRuleset.modOptions.defaultBranch.isNotEmpty())
+                    repo.default_branch = installedRuleset.modOptions.defaultBranch
                 downloadMod(repo, { state, progress ->
                     rightSideButton.setText(state.message(progress).tr())
                 }) {
@@ -628,6 +632,9 @@ class ModManagementScreen private constructor(
         updateModButton.onClick {
             updateModButton.setStartingDownload()
             val repo = onlineModInfo[mod.name]!!.repo!!
+            // Use the branch the mod was originally downloaded from, not the repo's current default
+            if (mod.modOptions.defaultBranch.isNotEmpty())
+                repo.default_branch = mod.modOptions.defaultBranch
             downloadMod(repo, { state, progress ->
                 updateModButton.setText(state.message(progress).tr())
             }) {
